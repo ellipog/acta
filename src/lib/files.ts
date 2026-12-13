@@ -6,7 +6,7 @@ import { fileName, filePath, fileUrlPath, isFileId, maxFileBytes, type FileInfo 
 
 // Images and files put on tasks: pasted or dropped into a description or comment, attached to a task, or uploaded
 // by an agent. They sit in a private bucket, so nothing reaches them except through /api/files, which checks who's
-// asking. Members of the board's workspace can read every file on it. A task on a published roadmap shows its
+// asking. People with access to the board can read its files. A task on a published roadmap shows its
 // description to anyone, so its files can be read by anyone too, which is how a screenshot in a public task shows
 // on the roadmap page. Files uploaded to a board before their task exists only reach members.
 //
@@ -86,18 +86,18 @@ export async function findBoard(ref: string): Promise<BoardRow | null> {
   return { id, workspace_id, prefix, roadmap_public };
 }
 
-async function memberCan(asker: Asker, workspaceId: string, what: Permission | "see") {
+async function memberCan(asker: Asker, board: BoardRow, what: Permission | "see") {
   if (!asker) return false;
-  if (asker.workspaces && !asker.workspaces.includes(workspaceId)) return false;
+  if (asker.workspaces && !asker.workspaces.includes(board.workspace_id)) return false;
   const { data } = await admin()
-    .from("members")
-    .select("role, permissions")
-    .eq("workspace_id", workspaceId)
-    .eq("user_id", asker.userId)
+    .from("member_boards")
+    .select("member_role, member_permissions")
+    .eq("id", board.id)
+    .eq("member_id", asker.userId)
     .maybeSingle();
   if (!data) return false;
   if (what === "see") return true;
-  return can(data.role as Role, (data as { permissions?: Permissions }).permissions, what);
+  return can(data.member_role as Role, data.member_permissions as Permissions, what);
 }
 
 /** A task's number from "ACT-12", "12" or 12, or 0 for none */
@@ -127,8 +127,8 @@ export async function uploadFile(
   if (!asker) throw new FileProblem("Sign in to upload files.", 401);
   if (asker.agentWrites === false) throw new FileProblem("This key can only read. Make a write key to upload files.", 403);
   const b = await findBoard(input.board);
-  if (!b || !(await memberCan(asker, b.workspace_id, "see"))) throw new FileProblem("There’s no such board.", 404);
-  if (!(await memberCan(asker, b.workspace_id, "comment")))
+  if (!b || !(await memberCan(asker, b, "see"))) throw new FileProblem("There’s no such board.", 404);
+  if (!(await memberCan(asker, b, "comment")))
     throw new FileProblem("You can’t add files on this board.", 403);
   const number = taskNumber(b, input.task);
   if (number) {
@@ -185,7 +185,7 @@ function info(
 /** A task's files, newest last. Board-wide files, uploaded before a task existed, are task 0 */
 export async function listFiles(asker: Asker, boardRef: string, task: string | number | null, origin: string) {
   const b = await findBoard(boardRef);
-  if (!b || !(await memberCan(asker, b.workspace_id, "see"))) throw new FileProblem("There’s no such board.", 404);
+  if (!b || !(await memberCan(asker, b, "see"))) throw new FileProblem("There’s no such board.", 404);
   return filesOf(b.id, taskNumber(b, task), origin);
 }
 
@@ -207,7 +207,7 @@ export async function filesOf(boardId: string, number: number, origin: string): 
 
 /** Whether someone may read a file, and how widely its answer can be cached */
 async function readable(asker: Asker, b: BoardRow, number: number): Promise<"member" | "public" | null> {
-  if (await memberCan(asker, b.workspace_id, "see")) return "member";
+  if (await memberCan(asker, b, "see")) return "member";
   if (!number || !b.roadmap_public) return null;
   const t = await liveTask(b.id, number);
   return t && t.public && !t.deleted_at ? "public" : null;
@@ -225,8 +225,8 @@ export async function readFile(asker: Asker, board: string, number: number, id: 
 
 export async function removeFile(asker: Asker, board: string, number: number, id: string, name: string) {
   const b = await boardRow(board);
-  if (!b || !(await memberCan(asker, b.workspace_id, "see"))) throw new FileProblem("There’s no such file.", 404);
-  if (!(await memberCan(asker, b.workspace_id, "edit"))) throw new FileProblem("You can’t remove files here.", 403);
+  if (!b || !(await memberCan(asker, b, "see"))) throw new FileProblem("There’s no such file.", 404);
+  if (!(await memberCan(asker, b, "edit"))) throw new FileProblem("You can’t remove files here.", 403);
   if (!isFileId(id) || fileName(name) !== name) throw new FileProblem("There’s no such file.", 404);
   const { error } = await bucket().remove([filePath(b.id, number, id, name)]);
   if (error) throw new FileProblem("That didn’t go through. Try again.", 502);

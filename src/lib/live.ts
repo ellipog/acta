@@ -31,6 +31,10 @@ export function can(role: Role, permissions: Permissions | null | undefined, wha
   return permissions?.[what] ?? roleAllows(role, what);
 }
 
+export function effectivePermissions(permissions: Permissions | null, limited: boolean): Permissions {
+  return limited ? { ...permissions, boards: false, invite: false } : (permissions ?? {});
+}
+
 export type WorkspaceSummary = {
   id: string;
   slug: string;
@@ -50,6 +54,7 @@ export type Member = {
   name: string;
   avatar: string | null;
   role: Role;
+  limited?: boolean;
   permissions?: Permissions;
   tone: Tone;
   joined: string;

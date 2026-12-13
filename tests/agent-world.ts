@@ -112,6 +112,7 @@ export function seed(db: FakeSupabase) {
     github_repos: [],
     suggestions: [],
   };
+  db.tables.member_boards = db.tables.boards.map((b) => ({ ...b, member_id: me, workspace_slug: w.slug, member_role: "owner" }));
 }
 
 /** The board's tasks as the database holds them, for comparing what two ways of saving left behind */

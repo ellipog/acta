@@ -17,6 +17,7 @@ import { taskKey, type TaskRow } from "./board-sync";
 import type { DitherName } from "./dither-assets";
 import {
   toneFor,
+  effectivePermissions,
   type BoardSummary,
   type LiveBoard,
   type LiveFrame,
@@ -80,7 +81,7 @@ export const getWorkspaces = cache(async (): Promise<WorkspaceSummary[]> => {
     .order("created_at");
   return (data ?? [])
     .filter((m) => m.workspaces)
-    .map((m) => summary(m.workspaces as unknown as WorkspaceRow, m.role as Role, m.permissions as Permissions));
+    .map((m) => summary(m.workspaces as unknown as WorkspaceRow, m.role as Role, effectivePermissions(m.permissions, m.limited)));
 });
 
 // Before a migration adds a column, naming it fails the read, which is then made without it
@@ -124,6 +125,7 @@ const getContents = cache(async (slug: string) => {
       name: p?.name || "Member",
       avatar: p?.avatar_url ?? null,
       role: m.role as Role,
+      limited: m.limited,
       permissions: (m.permissions ?? {}) as Permissions,
       tone: toneFor(m.user_id),
       joined: m.created_at,

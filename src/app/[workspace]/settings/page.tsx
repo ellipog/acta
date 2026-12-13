@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppTopBar } from "@/components/app-chrome";
 import type { Label, Project } from "@/lib/board-store";
 import { githubReady } from "@/lib/github/app";
-import { can } from "@/lib/live";
+import { can, isManager } from "@/lib/live";
 import { getAuth, getWorkspace } from "@/lib/workspace";
 import type { GitHubInfo } from "./github-section";
 import { SettingsLoading } from "./settings-loading";
@@ -43,7 +43,10 @@ async function Settings({ params }: { params: PageProps<"/[workspace]/settings">
       .order("created_at"),
   ]);
   if (!ws) notFound();
-  const github = githubReady ? await githubInfo(auth.supabase, ws.workspace.id) : null;
+  const [github, access] = await Promise.all([
+    githubReady ? githubInfo(auth.supabase, ws.workspace.id) : null,
+    isManager(ws.workspace.role) ? boardAccess(auth.supabase, ws.workspace.id) : null,
+  ]);
   const inviting = can(ws.workspace.role, ws.workspace.permissions, "invite");
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
@@ -61,16 +64,29 @@ async function Settings({ params }: { params: PageProps<"/[workspace]/settings">
             id: b.id,
             slug: b.slug,
             name: b.name,
+            private: b.private ?? false,
+            published: b.roadmap_public,
             icon: b.icon ?? undefined,
             labels: (b.labels ?? []) as Label[],
             projects: (b.projects ?? []) as Project[],
           }))}
           invite={inviting && link?.token ? `${origin}/join/${link.token}` : null}
+          access={access}
           github={github}
         />
       </main>
     </>
   );
+}
+
+async function boardAccess(supabase: NonNullable<Awaited<ReturnType<typeof getAuth>>>["supabase"], workspace: string) {
+  const [grants, invites] = await Promise.all([
+    supabase.from("board_grants").select("user_id, board_id").eq("workspace_id", workspace),
+    supabase.from("board_invites").select("token, role, board_ids").eq("workspace_id", workspace)
+      .order("created_at", { ascending: false }),
+  ]);
+  if (grants.error || invites.error) return null;
+  return { grants: grants.data, invites: invites.data };
 }
 
 // Before the GitHub migration there are no tables to read, and the section stays hidden

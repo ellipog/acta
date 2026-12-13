@@ -7,10 +7,12 @@ import { Spinner } from "@/components/ui/display";
 import { Icon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { createBoard } from "@/lib/actions";
-import type { WorkspaceSummary } from "@/lib/live";
+import { can, type WorkspaceSummary } from "@/lib/live";
 
 export function FirstBoard({ workspace }: { workspace: WorkspaceSummary }) {
   const [result, action, pending] = useActionState(createBoard, null);
+  if (!can(workspace.role, workspace.permissions, "boards"))
+    return <h1 className="font-display text-3xl">No boards shared with you</h1>;
   return (
     <div className="flex flex-col items-center text-center">
       <Dither name="crystal-column" tone="muted" />

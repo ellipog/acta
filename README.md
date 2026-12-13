@@ -24,7 +24,7 @@
 | **Board, table and timeline** | One set of tasks, three ways to see it. Drag cards between columns, edit cells in place, and plan on a timeline. |
 | **Live** | Changes from teammates and agents appear as they happen, and you can see who else is on the board. |
 | **Fast** | Boards you've opened stay in memory. Going back to one shows it at once and fetches only what changed. |
-| **Workspaces** | Invite people as owners, admins, members or viewers, and fine-tune what each member may do. Each workspace has its own picture and holds as many boards as you like. |
+| **Workspaces** | Invite members or viewers to selected boards with a one-time link, or share a reusable workspace link. Owners and admins can set board access and permissions for each person. |
 | **Your own fields** | Give a board fields of its own (text, numbers, dates, single and multi selects), fill them in on each task, show them as table columns, and call its statuses what your team calls them. |
 | **Settings that follow you** | Put your boards in your own order, and each board keeps your view, columns, sorting and saved filters on every device you sign in on, without waiting on the network. |
 | **My tasks** | Everything assigned to you, from every board in the workspace, in one place. |

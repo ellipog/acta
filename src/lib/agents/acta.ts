@@ -356,6 +356,9 @@ function dbProblem(error: { code?: string; message: string }) {
 
 export function actaFor(agent: Agent) {
   const db = agentDb();
+  // The service client bypasses RLS. Scope every board lookup to the key's owner.
+  const visibleBoards = <C extends string>(columns: C) =>
+    db.from("member_boards").select(columns).eq("member_id", agent.userId);
   const can = (need: Access) => accessRank[agent.access] >= accessRank[need];
   const asker: Asker = { userId: agent.userId, workspaces: agent.workspaces, agentWrites: can("write") };
   const fields = async () => {
@@ -433,19 +436,15 @@ export function actaFor(agent: Agent) {
       cached = (async () => {
         const [ws, { data }] = await Promise.all([
           place(where.workspace),
-          db
-            .from("boards")
-            // Whole, since the newer columns only exist once their migration has run
-            .select("*, workspaces!inner (slug)")
-            .eq("workspaces.slug", where.workspace)
+          visibleBoards("*")
+            .eq("workspace_slug", where.workspace)
             .eq("slug", where.board)
             .maybeSingle(),
         ]);
         if (withPeople) people(ws.id).catch(() => {});
         if (!data || data.workspace_id !== ws.id)
           throw new Problem(`There’s no board “${where.board}” in ${ws.slug}. Call list_boards to see the boards.`);
-        const row = data as unknown as BoardRow & { workspaces?: unknown };
-        delete row.workspaces;
+        const row = data as unknown as BoardRow;
         return { ...row, workspace: ws, ref: `${ws.slug}/${row.slug}` };
       })();
       boards.set(key, cached);
@@ -590,10 +589,10 @@ export function actaFor(agent: Agent) {
     const [{ githubReady }, g, { data: m }] = await Promise.all([
       import("@/lib/github/app"),
       import("@/lib/github/sync"),
-      db.from("members").select("role, permissions").eq("workspace_id", b.workspace_id).eq("user_id", agent.userId).maybeSingle(),
+      visibleBoards("member_role, member_permissions").eq("id", b.id).maybeSingle(),
     ]);
     if (!githubReady) throw new Problem("GitHub isn’t set up on this Acta.");
-    if (!m || !allows(m.role as Role, m.permissions as Permissions | null, "edit"))
+    if (!m || !allows(m.member_role as Role, m.member_permissions as Permissions | null, "edit"))
       throw new Problem(`You can’t edit tasks in ${b.workspace.slug}.`);
     try {
       return await run(g);
@@ -1040,9 +1039,7 @@ export function actaFor(agent: Agent) {
       const [{ data: me }, { data: boards }] = await Promise.all([
         db.from("profiles").select("name").eq("id", agent.userId).maybeSingle(),
         list.length
-          ? db
-              .from("boards")
-              .select("id, workspace_id, slug, name, prefix, roadmap_public")
+          ? visibleBoards("id, workspace_id, slug, name, prefix, roadmap_public")
               .in(
                 "workspace_id",
                 list.map((w) => w.id),
@@ -1663,9 +1660,7 @@ export function actaFor(agent: Agent) {
       const crowds = peopleIn(list.map((w) => w.id));
       crowds.catch(() => {});
       const { data: boards } = list.length
-        ? await db
-            .from("boards")
-            .select("id, workspace_id, slug, prefix")
+        ? await visibleBoards("id, workspace_id, slug, prefix")
             .in(
               "workspace_id",
               list.map((w) => w.id),
@@ -1833,7 +1828,7 @@ export function actaFor(agent: Agent) {
       if (!clean) throw new Problem("A board needs a name.");
       let base = slugify(clean).replace(/-+$/, "");
       if (boardSlugProblem(base)) base = `${base || "board"}-board`.slice(0, 28).replace(/-+$/, "");
-      const { data: taken } = await db.from("boards").select("slug").eq("workspace_id", ws.id);
+      const { data: taken } = await visibleBoards("slug").eq("workspace_id", ws.id);
       const used = new Set((taken ?? []).map((x) => x.slug));
       let slug = base;
       for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;

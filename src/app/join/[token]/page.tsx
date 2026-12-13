@@ -6,7 +6,7 @@ import { Wordmark } from "@/components/wordmark";
 import { Avatar, Skeleton } from "@/components/ui/display";
 import { Dither } from "@/components/ui/dither";
 import type { DitherName } from "@/lib/dither-assets";
-import type { WorkspaceSummary } from "@/lib/live";
+import { roleLabel, type WorkspaceSummary } from "@/lib/live";
 import { createClient } from "@/lib/supabase/server";
 import { JoinButton } from "./join-button";
 
@@ -20,7 +20,8 @@ type Preview = {
   slug: string;
   sigil: DitherName;
   tone: WorkspaceSummary["tone"];
-  members: number;
+  role: "member" | "viewer";
+  boards: string[] | null;
   joined: boolean;
 };
 
@@ -52,7 +53,7 @@ async function Invite({ params }: { params: PageProps<"/join/[token]">["params"]
         <Dither name="crystal-shard" tone="muted" />
         <h1 className="mt-6 font-display text-3xl">This link doesn’t work</h1>
         <p className="mt-2 text-sm text-ink-2">
-          Invite links stop working when someone resets them. Ask whoever sent it for a new one.
+          Ask whoever invited you for a new link.
         </p>
         <Link href="/" className="mt-6 text-sm text-lapis underline underline-offset-2">
           Go to Acta
@@ -68,11 +69,9 @@ async function Invite({ params }: { params: PageProps<"/join/[token]">["params"]
       <span className="relative">
         <Avatar name={preview.name} sigil={preview.sigil} tone={preview.tone} size="xl" className="size-20" />
       </span>
-      <p className="mt-6 font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">You’re invited</p>
-      <h1 className="mt-2 font-display text-4xl">{preview.name}</h1>
+      <h1 className="mt-6 font-display text-4xl">{preview.name}</h1>
       <p className="mt-2 text-sm text-ink-2">
-        {preview.members} {preview.members === 1 ? "person works" : "people work"} here. Join to see their boards and
-        work on them together.
+        {roleLabel[preview.role ?? "member"]}: {preview.boards ? preview.boards.join(", ") : "All non-private boards"}
       </p>
       <div className="mt-8 w-full">
         {signedIn ? (

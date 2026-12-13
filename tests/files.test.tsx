@@ -73,10 +73,10 @@ beforeEach(() => {
   objects.clear();
   bucketMade = false;
   tables.boards = [{ id: board, workspace_id: ws, prefix: "ACT", roadmap_public: false, slug: "acta", workspace_slug: "aaen" }];
-  tables.members = [
-    { workspace_id: ws, user_id: "owner", role: "owner", permissions: {} },
-    { workspace_id: ws, user_id: "viewer", role: "viewer", permissions: { comment: false } },
-    { workspace_id: ws, user_id: "member", role: "member", permissions: {} },
+  tables.member_boards = [
+    { id: board, member_id: "owner", member_role: "owner", member_permissions: {} },
+    { id: board, member_id: "viewer", member_role: "viewer", member_permissions: { comment: false } },
+    { id: board, member_id: "member", member_role: "member", member_permissions: {} },
   ];
   tables.tasks = [
     { board_id: board, number: 7, public: true, deleted_at: null },
@@ -186,6 +186,16 @@ describe("who can upload and read", () => {
     expect(await read("stranger", hidden)).toBeNull();
     // A name that doesn't match its stored one, or tries to climb out, finds nothing
     expect(await files.readFile({ userId: "owner" }, board, 8, hidden.id, "../shot.png")).toBeNull();
+  });
+
+  test("losing access to one board blocks file reads, listings and changes there", async () => {
+    const f = await upload("member");
+    tables.member_boards[2].id = "another-board";
+    const who = { userId: "member" };
+    expect(await files.readFile(who, board, 8, f.id, f.name)).toBeNull();
+    await expect(files.listFiles(who, board, 8, origin)).rejects.toThrow("no such board");
+    await expect(upload("member")).rejects.toThrow("no such board");
+    await expect(files.removeFile(who, board, 8, f.id, f.name)).rejects.toThrow("no such file");
   });
 
   test("only people who can edit remove files", async () => {

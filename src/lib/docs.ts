@@ -43,7 +43,7 @@ The [demo board](${siteUrl}/demo) is the real app, saved in your browser. Drag c
 
 Paste or drop an image into a description or comment, or use the upload button in its toolbar, and it shows in place. Click one to see it full size. Other files, like logs and PDFs, show as a link with their name. Everything uploaded to a task is also listed under **Files** on it, where **Attach** adds more. Files can be up to 25 MB.
 
-Files are private to the workspace's members. A task on a published roadmap shows its description to everyone, so images in it show to visitors too.
+Files are private to people with board access, except for files on public tasks on a published roadmap.
 
 ## Three views of the same tasks
 
@@ -59,7 +59,9 @@ Every board has status, priority, size, dates, assignee, labels and projects. Ad
 
 ## Invite your team
 
-Invite people as **owners**, **admins**, **members** or **viewers** from the workspace's settings, and fine-tune what each member may do: edit, delete, comment, manage boards, run the public roadmap or invite. Changes from teammates appear live, and you can see who else is on the board.
+In **Workspace settings → Members → Selected boards**, choose the boards and a role, then **Create one-time link**. Copy the link and send it to one person. **Members** can edit tasks. **Viewers** can comment and vote. To change access later, click the boards under the person's name.
+
+The reusable **Workspace** link includes all non-private boards, even ones created later. **Owners** and **admins** always see every board. Marking a board **Private** limits it to those roles and people given access explicitly. It does not unpublish a public roadmap.
 
 ## Next
 
@@ -85,7 +87,7 @@ ${mcp}
 
 The agent opens Acta in your browser. Sign in if you aren't already, choose what the agent may do and which workspaces it reaches, and press **Allow**. That's all: no key to copy.
 
-- **Read**: list boards, tasks, roadmap ideas and activity, and search across every board.
+- **Read**: list boards, tasks, roadmap ideas and activity, and search across boards you can access.
 - **Write**: also create, change, sort, comment on, delete and restore tasks, one at a time or many at once.
 - **Manage**: also create boards, edit labels, projects, fields and status names, run the public roadmap and triage ideas.
 

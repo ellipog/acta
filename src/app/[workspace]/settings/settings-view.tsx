@@ -38,6 +38,7 @@ import {
 import { removeBoard, saveBoard } from "@/lib/board-actions";
 import { boardIcon } from "@/lib/board-icons";
 import { useBoardEdits } from "@/lib/board-edits";
+import { AccessMode, BoardInvites, InviteLink, MemberAccess, PrivateBoard, type AccessBoard, type BoardAccess } from "./board-access";
 import { GitHubSection, type GitHubInfo } from "./github-section";
 import type { Label, Project, Tone } from "@/lib/board-store";
 import type { DitherName } from "@/lib/dither-assets";
@@ -60,13 +61,13 @@ import { siteHost, SLUG_MAX, slugify, slugProblem } from "@/lib/slugs";
 import { square } from "@/lib/square-image";
 import { cn } from "@/lib/utils";
 
-type BoardInfo = { id: string; slug: string; name: string; icon?: string; labels: Label[]; projects: Project[] };
+type BoardInfo = AccessBoard & { slug: string; icon?: string; labels: Label[]; projects: Project[] };
 
 const roleHint: Record<Role, string> = {
   owner: "Everything, including deleting the workspace",
   admin: "Everything else: members, boards and settings",
-  member: "Work on every board. Fine-tune with Permissions",
-  viewer: "See every board, comment and vote. Fine-tune with Permissions",
+  member: "Edit tasks, comment and vote",
+  viewer: "View tasks, comment and vote",
 };
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -105,6 +106,7 @@ export function SettingsView({
   members: everyone,
   boards: saved,
   invite,
+  access,
   github,
 }: {
   me: Me;
@@ -112,6 +114,7 @@ export function SettingsView({
   members: Member[];
   boards: BoardInfo[];
   invite: string | null;
+  access: BoardAccess | null;
   github: GitHubInfo | null;
 }) {
   const manager = isManager(workspace.role);
@@ -161,12 +164,14 @@ export function SettingsView({
       </Section>
 
       <Section title="Members" hint={`${members.length} ${members.length === 1 ? "person" : "people"}`}>
-        {invite ? <Invite workspace={workspace} url={invite} canReset={manager} /> : null}
+        {invite ? <Invite workspace={workspace} url={invite} access={access} boards={boards} /> : null}
         <ul className="divide-y divide-line border-y border-line">
           {members.map((m) => (
             <MemberRow
               key={m.id}
               member={m}
+              boards={boards}
+              access={access}
               me={me}
               workspace={workspace}
               onRemove={() =>
@@ -462,21 +467,14 @@ function General({
   );
 }
 
-function Invite({ workspace, url, canReset }: { workspace: WorkspaceSummary; url: string; canReset: boolean }) {
+function Invite({ workspace, url, access, boards }: {
+  workspace: WorkspaceSummary;
+  url: string;
+  access: BoardAccess | null;
+  boards: BoardInfo[];
+}) {
   const [pending, start] = useTransition();
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast({
-        icon: "link",
-        title: "Invite link copied",
-        description: "Anyone with it can join as a member.",
-        duration: 2400,
-      });
-    } catch {
-      toast({ icon: "x", title: "Couldn’t copy", description: "Select the link and copy it yourself." });
-    }
-  };
+  const [limited, setLimited] = useState(false);
   return (
     <div className="relative isolate mb-6">
       <DitherFill level={50} tone="line" className="absolute inset-0 -z-10 translate-x-1.5 translate-y-1.5" />
@@ -484,22 +482,18 @@ function Invite({ workspace, url, canReset }: { workspace: WorkspaceSummary; url
         <p className="flex items-center gap-2 text-sm font-medium">
           <Icon name="link" size="sm" className="text-lapis" /> Invite people
         </p>
-        <p className="mt-1 text-xs text-ink-3">
-          Send this link to anyone you want in {workspace.name}. They join as members.
-        </p>
-        <div className="mt-3 flex gap-2">
-          <Input
-            readOnly
-            value={url}
-            onFocus={(e) => e.currentTarget.select()}
-            className="font-mono text-xs"
-            aria-label="Invite link"
-          />
-          <Button onClick={copy} variant="primary">
-            <Icon name="copy" /> Copy
-          </Button>
-        </div>
-        {canReset ? (
+        {access && (boards.length > 0 || access.invites.length > 0) && (
+          <div className="my-3"><AccessMode limited={limited} change={setLimited} /></div>
+        )}
+        {limited ? (
+          access && <BoardInvites workspace={workspace.id} boards={boards} origin={new URL(url).origin} invites={access.invites} />
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-ink-2">Member access to all non-private boards, including future ones.</p>
+            <InviteLink url={url} />
+          </>
+        )}
+        {!limited && isManager(workspace.role) ? (
           <Dialog>
             <DialogTrigger className="mt-3 flex items-center gap-1.5 text-xs text-ink-3 hover:text-ink">
               <Icon name="reset" size="sm" /> Reset the link
@@ -532,11 +526,15 @@ function Invite({ workspace, url, canReset }: { workspace: WorkspaceSummary; url
 
 function MemberRow({
   member,
+  boards,
+  access,
   me,
   workspace,
   onRemove,
 }: {
   member: Member;
+  boards: BoardInfo[];
+  access: BoardAccess | null;
   me: Me;
   workspace: WorkspaceSummary;
   onRemove: () => void;
@@ -547,16 +545,18 @@ function MemberRow({
   const self = member.id === me.id;
   const mine = workspace.role;
   const canEdit = !self && (mine === "owner" || (mine === "admin" && member.role !== "owner"));
-  const roles: Role[] = mine === "owner" ? ["owner", "admin", "member", "viewer"] : ["admin", "member", "viewer"];
+  const roles: Role[] = member.limited ? ["member", "viewer"]
+    : mine === "owner" ? ["owner", "admin", "member", "viewer"] : ["admin", "member", "viewer"];
   const joined = new Date(member.joined).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
   // What this person can or can't do that differs from their role
+  const options = permissionList.filter((p) => !member.limited || (p.id !== "boards" && p.id !== "invite"));
   const tuned = isManager(role)
     ? []
-    : permissionList.filter((p) => can(role, perms, p.id) !== roleAllows(role, p.id));
+    : options.filter((p) => can(role, perms, p.id) !== roleAllows(role, p.id));
 
   return (
     <li className="flex items-center gap-3 py-3">
@@ -566,6 +566,9 @@ function MemberRow({
           {member.name}
           {self ? <Badge tone="lapis">You</Badge> : null}
         </p>
+        {access && canEdit && !isManager(role) && (
+          <MemberAccess workspace={workspace.id} member={member} boards={boards} grants={access.grants} />
+        )}
         <p className="truncate text-xs text-ink-3">
           Joined {joined}
           {tuned.map((p) => (
@@ -578,6 +581,7 @@ function MemberRow({
       </div>
       {canEdit && !isManager(role) ? (
         <PermissionsMenu
+          options={options}
           name={member.name}
           role={role}
           permissions={perms}
@@ -656,11 +660,13 @@ function MemberRow({
 // What a member or viewer can do, one switch each. Each starts from what the role allows, and only the
 // differences are kept, so a later change to a role's defaults still reaches them
 function PermissionsMenu({
+  options,
   name,
   role,
   permissions,
   onChange,
 }: {
+  options: typeof permissionList;
   name: string;
   role: Role;
   permissions: Permissions;
@@ -672,7 +678,7 @@ function PermissionsMenu({
     else next[id] = on;
     onChange(next);
   };
-  const changed = permissionList.some((p) => can(role, permissions, p.id) !== roleAllows(role, p.id));
+  const changed = options.some((p) => can(role, permissions, p.id) !== roleAllows(role, p.id));
   return (
     <Popover>
       <PopoverTrigger
@@ -688,12 +694,9 @@ function PermissionsMenu({
       <PopoverContent align="end" className="w-80">
         <div className="border-b border-line px-3 py-2.5">
           <p className="text-sm font-medium">What {name} can do</p>
-          <p className="mt-0.5 text-xs text-ink-3">
-            Starts from what a {roleLabel[role].toLowerCase()} can do. Everyone here can see every board.
-          </p>
         </div>
         <ul className="py-1">
-          {permissionList.map((p) => {
+          {options.map((p) => {
             const on = can(role, permissions, p.id);
             const differs = on !== roleAllows(role, p.id);
             return (
@@ -751,13 +754,16 @@ function BoardRow({
         <p className="truncate font-mono text-[11px] text-ink-3">
           {board.labels.length} labels · {board.projects.length} projects
         </p>
+        {canDelete && <PrivateBoard board={board} />}
       </div>
-      <button
-        onClick={() => setEditing(true)}
-        className="flex h-8 items-center gap-1.5 border border-line bg-raised px-2.5 text-xs hover:border-line-strong"
-      >
-        <Icon name="pencil" size="sm" /> Edit
-      </button>
+      {can(workspace.role, workspace.permissions, "boards") && (
+        <button
+          onClick={() => setEditing(true)}
+          className="flex h-8 items-center gap-1.5 border border-line bg-raised px-2.5 text-xs hover:border-line-strong"
+        >
+          <Icon name="pencil" size="sm" /> Edit
+        </button>
+      )}
       <BoardEditor
         board={board}
         workspace={workspace.slug}
