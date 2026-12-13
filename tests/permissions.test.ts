@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { revert, saveChanges } from "@/lib/board-save";
 import { boardReducer, type BoardAction, type BoardState } from "@/lib/board-store";
 import { diffBoards, toWire } from "@/lib/board-sync";
-import { can, permissionList, roleAllows, type Role } from "@/lib/live";
+import { can, effectivePermissions, permissionList, roleAllows, type Role } from "@/lib/live";
 import { needs } from "@/components/board-app/permissions";
 import { FakeBoardServer, required } from "./fake-server";
 
@@ -39,6 +39,16 @@ test("what's set for a person wins over their role, except for owners and admins
   expect(can("viewer", { comment: false }, "comment")).toBe(false);
   expect(can("admin", { edit: false }, "edit")).toBe(true);
   expect(roleAllows("viewer", "edit")).toBe(false);
+});
+
+test("selected boards keep task permissions but never allow workspace invites or board creation", () => {
+  const saved = { invite: true, boards: true, delete: false };
+  const limited = effectivePermissions(saved, true);
+  expect(can("member", limited, "edit")).toBe(true);
+  expect(can("member", limited, "delete")).toBe(false);
+  expect(can("member", limited, "invite")).toBe(false);
+  expect(can("member", limited, "boards")).toBe(false);
+  expect(can("member", effectivePermissions(saved, false), "invite")).toBe(true);
 });
 
 test("the board asks for the same permissions the database checks", async () => {

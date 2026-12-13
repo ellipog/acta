@@ -231,6 +231,40 @@ export async function removeMember(workspace: string, userId: string): Promise<A
   return { ok: true, message: "Removed from the workspace." };
 }
 
+export async function createBoardInvite(workspace: string, role: "member" | "viewer", boards: string[]): Promise<ActionResult> {
+  const { supabase } = await signedIn();
+  const { error } = await supabase.from("board_invites").insert({ workspace_id: workspace, role, board_ids: boards });
+  if (error) return { ok: false, message: "Could not create this invite. Check the selected boards." };
+  refresh();
+  return { ok: true, message: "One-time link created." };
+}
+
+export async function revokeBoardInvite(token: string): Promise<ActionResult> {
+  const { supabase } = await signedIn();
+  const { error } = await supabase.from("board_invites").delete().eq("token", token);
+  if (error) return { ok: false, message: "Could not revoke this invite." };
+  refresh();
+  return { ok: true, message: "Link revoked." };
+}
+
+export async function setBoardAccess(workspace: string, user: string, limited: boolean, boards: string[]): Promise<ActionResult> {
+  const { supabase } = await signedIn();
+  const { error } = await supabase.rpc("set_board_access", {
+    p_workspace: workspace, p_user: user, p_limited: limited, p_boards: boards,
+  });
+  if (error) return { ok: false, message: "Could not change board access. Refresh and try again." };
+  refresh();
+  return { ok: true, message: "Board access saved." };
+}
+
+export async function setBoardPrivate(board: string, restricted: boolean): Promise<ActionResult> {
+  const { supabase } = await signedIn();
+  const { error } = await supabase.rpc("set_board_private", { p_board: board, p_private: restricted });
+  if (error) return { ok: false, message: "Could not change board visibility." };
+  refresh();
+  return { ok: true, message: "Board visibility saved." };
+}
+
 export async function resetInviteLink(workspace: string): Promise<ActionResult> {
   const { supabase } = await signedIn();
   const { error } = await supabase.from("workspace_links").delete().eq("workspace_id", workspace);

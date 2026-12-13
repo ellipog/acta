@@ -217,7 +217,7 @@ test("a board is read at the same time as the workspaces that decide whether it 
   const a = fresh();
   await a.board(ref);
   // The board, then everything about it
-  expect(db.calls.slice(0, 2).sort()).toEqual(["select boards", "select members"]);
+  expect(db.calls.slice(0, 2).sort()).toEqual(["select member_boards", "select members"]);
   expect(db.rounds).toBe(2);
   await expect(fresh().board("nope/acta")).rejects.toThrow("This key can’t reach a workspace called “nope”. It can reach: aaen.");
   await expect(fresh().board("aaen/nope")).rejects.toThrow(
@@ -227,6 +227,19 @@ test("a board is read at the same time as the workspaces that decide whether it 
   db.tables.workspaces.push({ id: "dddddddd-0000-4000-8000-000000000009", slug: "other", name: "Other" });
   db.tables.boards.push({ ...db.tables.boards[0], id: "bbbbbbbb-0000-4000-8000-000000000009", workspace_id: "dddddddd-0000-4000-8000-000000000009" });
   await expect(actaFor(agent).board("other/acta")).rejects.toThrow("This key can’t reach a workspace called “other”.");
+});
+
+test("a key cannot list, search, open or edit a teammate's other board", async () => {
+  const a = fresh();
+  const other = { ...db.tables.boards[0], id: "bbbbbbbb-0000-4000-8000-000000000008", slug: "other", name: "Other" };
+  db.tables.boards.push(other);
+  db.tables.member_boards.push({ ...other, workspace_slug: "aaen", member_id: sam });
+  db.tables.tasks.push({ ...db.tables.tasks[0], board_id: other.id, title: "Other task" });
+  expect((await a.overview()).workspaces[0].boards.map((b) => b.board)).toEqual([ref]);
+  expect((await a.searchAll({})).tasks.some((t) => t.title === "Other task")).toBe(false);
+  await expect(a.board("aaen/other")).rejects.toThrow("no board");
+  await expect(a.updateTask("aaen/other", "ACT-1", { title: "Changed" })).rejects.toThrow("no board");
+  expect(db.applied).toHaveLength(0);
 });
 
 test("search_tasks reads the people of every workspace in one request", async () => {

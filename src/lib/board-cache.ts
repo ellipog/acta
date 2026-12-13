@@ -79,6 +79,11 @@ export type Shell = Pick<LiveBoard, "me" | "workspace" | "workspaces" | "boards"
 const shells = new Map<string, Shell>();
 
 export function rememberShell(live: Shell) {
+  const visible = new Set(live.boards.map((b) => b.id));
+  for (const [path, cached] of boards) {
+    if (cached.me.id !== live.me.id || (cached.workspace.id === live.workspace.id && !visible.has(cached.board.id)))
+      boards.delete(path);
+  }
   shells.set(live.workspace.slug, {
     me: live.me,
     workspace: live.workspace,
